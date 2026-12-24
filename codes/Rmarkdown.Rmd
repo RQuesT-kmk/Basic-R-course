@@ -1,0 +1,151 @@
+---
+title: "R Markdown"
+author: "KK"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,
+                      message = FALSE,
+                      warning = FALSE,
+                      comment = "")
+```
+
+# R Markdown
+
+**R Markdown** uses *markdown* language to render your reports and manuscripts. One click is all is need to write up your desire document types:
+
+- **Writer documents**
+  - *Microsoft word file*
+  - *PDF file*
+    - require Tex and a little bit annoying
+  - *HTML file*
+- **Presentation**
+  - *PowerPoint*
+- **Interactive document**
+  - *Shiny dashboard*
+
+## How to write R Markdown cheaply
+
+Three essential components:
+
+## 1. YAML Header
+
+- At the start of the file
+- Write between two "---"
+- Use indentations for options
+
+## 2. Text
+
+### Heading is hashtags followed by one space
+
+```         
+# Heading 1
+## Heading 2
+### Heading 3
+#### Heading 4
+##### Heading 5
+###### Heading 6
+```
+
+# Heading 1
+
+## Heading 2
+
+### Heading 3
+
+#### Heading 4
+
+##### Heading 5
+
+###### Heading 6
+
+#### Text formatting
+
+*italic* **bold** ***italic bold*** ^superscript^ ~subscript~
+
+```         
+(`*italic* **bold** ***italic bold*** ^superscript^ ~subscript~`)
+```
+
+Tap two space and Enter to separate paragraphs\
+ or backlash for new line
+
+```         
+Tap two space and Enter to separate paragraphs\
+ or backward slash for new line
+```
+
+#### List
+
+##### Un-ordered list
+
+- Tab + plus/dash + Tab for un-ordered list items
+
+  - Tab indentation to sub-list
+
+```         
+- Tab + dash + Tab for un-ordered list items
+
+  + Tab indentation to sub-list
+```
+
+##### Ordered list
+
+1.  Tab + Number + Tab is ordered list
+    a.  Another ordered list with Tab indentation
+
+```         
+1.  Tab + Number + Tab is ordered list
+    a.  Another ordered list
+```
+
+#### Equation
+
+- equation between \$ sign to insert equation
+
+```         
+$1 + 2 = 3$
+```
+
+$1 + 2 = 3$
+
+```         
+$$E = mc^{2}$$ to insert equation block
+```
+
+$$E = mc^{2}$$
+
+#### Reference
+
+- to insert ***URL***: <https://www.facebook.com/>
+
+`[Attached link](https://www.facebook.com/)`
+
+[Facebook](https://www.facebook.com/)
+
+`![image](IMG_3633-1087x1536.jpg)`
+
+![image](IMG_3633-1087x1536.jpg)
+
+`![Cat](https://www.artensterben.de/en/tilcayo-tiger-cat-new-cat-species-bolivia)`
+
+
+
+
+## Cat 
+
+![image](cat.png) 
+
+## 3. R Code Chunk
+
+- write between two verbatim mark as follow:
+
+```{r}
+print("Write the code here")
+```
+
+- $shortcut=ctrl+alt+i$
+- {r codename, include = TRUE or FALSE} to include the code in your report
+- It's better use the **finalfit**, **dplyr/magrittr**, and **knitr** packages

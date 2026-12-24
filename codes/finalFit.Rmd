@@ -1,0 +1,311 @@
+---
+title: "Final Fit with R Markdown"
+author: "KK"
+date: "`r Sys.Date()`"
+output: 
+  html_document:
+    theme: cosmo
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: hide
+    df_print: paged
+    self_contained: true
+---
+
+```{r setup, include =TRUE}
+knitr::opts_chunk$set(echo = TRUE,
+                      message = FALSE,
+                      warning = FALSE,
+                      comment = "")
+```
+
+
+## Load the packages and set up
+
+```{r attachPackage, include =TRUE}
+rm(list = ls())
+library(cowplot)
+library(dplyr)
+library(ggplot2)
+library(finalfit)
+```
+
+## Import the data set
+
+```{r readData, include =TRUE}
+hiv <- readxl::read_excel(here::here("data/pone_Adherence_ART.xls"))
+
+```
+
+## Transform data
+
+```{r transformData, include = T, echo=TRUE}
+
+hiv.tables <- hiv %>%
+  # Remove unnecessary variables
+  select(
+    !any_of(c(
+      "DiagnHIV", "CTX", "Vitamin", "IPT", "Infection",
+      "Adherence", "AdherenceR"
+    ))
+  ) %>% 
+  mutate(
+    # Re-code categorical values
+    Sex = case_when(
+      as.character(Sex) == "F" ~ "Female",
+      as.character(Sex) == "M" ~ "Male",
+      TRUE ~ as.character(Sex)
+    ),
+    TB = case_when(
+      as.character(TB) == "y" ~ "Positive",
+      as.character(TB) == "n" ~ "Negative",
+      TRUE ~ as.character(TB)
+    ),
+    District = case_when(
+      as.character(District) == "1" ~ "Misungwi",
+      as.character(District) == "2" ~ "others",
+      TRUE ~ as.character(District)
+    ),
+    WHOstage = case_when(
+      as.character(WHOstage) == "1" ~ "I",
+      as.character(WHOstage) == "2" ~ "II",
+      as.character(WHOstage) == "3" ~ "III",
+      as.character(WHOstage) == "4" ~ "IV",
+      TRUE ~ as.character(WHOstage)
+    ),
+
+    # Create and recode ARV regimen
+    ARV = case_when(
+      as.character(ARVregimen) == "1" ~ "3TC+AZT+NVP",
+      as.character(ARVregimen) == "2" ~ "3TC+AZT+EFV",
+      as.character(ARVregimen) == "3" ~ "ABC+3CT+EFV",
+      as.character(ARVregimen) %in% c("4", "5") ~ "ABC+3TC+LPV/r",
+      as.character(ARVregimen) == "6" ~ "TDF+FDC+ATV/r",
+      as.character(ARVregimen) == "7" ~ "ABC+3TC+ATV/r",
+      TRUE ~ NA_character_
+    ),
+    ARVpi = case_when(
+      as.character(ARVregimen) %in% c("1", "2", "3") ~ "Non-PI",
+      as.character(ARVregimen) %in% c("4", "5", "6", "7") ~ "PI",
+      TRUE ~ NA_character_
+    ),
+
+    # Calculate time on ART in years and categorize it
+    timeART = as.numeric(
+      as.Date("2017-12-31") - as.Date(ARVStart)
+    ) / 365.25,
+    timeART.grp = cut(
+      timeART,
+      breaks = c(-Inf, 2, 5, 9, Inf),
+      labels = c("3-24M", "25M-5Yr", "6-8Yr", "9+Yr"),
+      right = TRUE,
+      ordered_result = TRUE
+    ),
+
+    # Categorize number of ARV tablets taken
+    ARVtab.grp = cut(
+      ARVtablet,
+      breaks = c(-Inf, 2.5, 4.5, 6, Inf),
+      labels = c("<=2.4", "2.5-4.4", "4.5-5.9", "6+"),
+      right = FALSE,
+      ordered_result = TRUE
+    ),
+
+    # Recode nutrition and categorize CD4 counts
+    Nutrition = case_when(
+      as.character(Nutrition) == "1" ~ "Normal",
+      as.character(Nutrition) == "2" ~ "Moderate",
+      as.character(Nutrition) == "3" ~ "Severe",
+      TRUE ~ as.character(Nutrition)
+    ),
+    cd4.grp1 = case_when(
+      is.na(CD4) ~ NA_character_,
+      CD4 <= 350 ~ "<=350",
+      CD4 > 350 ~ "351+"
+    ),
+    cd4.grp2 = case_when(
+      is.na(CD4) ~ NA_character_,
+      CD4 <= 500 ~ "<=500",
+      CD4 > 500 ~ "501+"
+    ),
+
+    # Recode caregiver and family variables
+    Relation = case_when(
+      as.character(Relation) == "1" ~ "Mother",
+      as.character(Relation) == "2" ~ "Father",
+      as.character(Relation) == "3" ~ "Relative",
+      as.character(Relation) == "4" ~ "Others",
+      TRUE ~ as.character(Relation)
+    ),
+    RelativeHIV = case_when(
+      as.character(RelativeHIV) == "y" ~ "Yes",
+      as.character(RelativeHIV) == "n" ~ "No",
+      TRUE ~ as.character(RelativeHIV)
+    ),
+    SiblingsHIV = case_when(
+      as.character(SiblingsHIV) == "y" ~ "Yes",
+      as.character(SiblingsHIV) == "n" ~ "No",
+      TRUE ~ as.character(SiblingsHIV)
+    ),
+    Literacy = case_when(
+      as.character(Literacy) == "y" ~ "Yes",
+      as.character(Literacy) == "n" ~ "No",
+      TRUE ~ as.character(Literacy)
+    ),
+
+    # Viral load suppression
+    vlSuppress = case_when(
+      is.na(VLcat) ~ NA_integer_,
+      VLcat < 2 ~ 1L,
+      TRUE ~ 0L
+    )
+  ) %>%
+  # Keep the variables used in the analysis
+  select(
+    Sex, TB, District, WHOstage, ARVpi, ARV, timeART.grp, ARVtab.grp,
+    Nutrition, cd4.grp1, Relation, RelativeHIV, SiblingsHIV, Literacy,
+    timeART, Nregimens, cd4.grp2, vlSuppress
+  )
+
+hiv.tables <- labelled::set_variable_labels(
+  hiv.tables,
+  Sex = "Gender",
+  TB = "History of TB",
+  District = "District: 1=Misungwi,2=others",
+  WHOstage = "WHO Clinical Staging",
+  ARVpi = "ART PI-NonPI",
+  ARV = "ARV regimens",
+  timeART.grp = "Time on ART Category",
+  ARVtab.grp = "number of ARV tablet/day",
+  Nutrition = "Nutritional Status",
+  cd4.grp1 = "CD4 group: 350",
+  Relation = "Relation with Caregiver",
+  RelativeHIV = "HIV+ Caregiver",
+  SiblingsHIV = "HIV+ Siblings",
+  Literacy = "Literacy of caregiver",
+  timeART = "Time on ART Years",
+  Nregimens = "Previous Regimens",
+  cd4.grp2 = "CD4 group: 500",
+  vlSuppress = "Viral Suppression"
+)
+```
+
+## Set up your final fitted outcomes and explanatory
+
+```{r setFinalfit, include=TRUE}
+dependent <- "vlSuppress"
+explanatory <- setdiff(names(hiv.tables), dependent)
+```
+
+From now on, we want our output in the file. So, include=T.
+
+## Exploratory data analysis
+
+
+```{r EDA, include=TRUE, fig.cap="Figure 1. Viral laod suppression by duration of ART", fig.align='left'}
+hiv.tables %>% 
+  ggplot(mapping = aes(x = vlSuppress, y = timeART.grp))+
+  geom_col(fill = "#00BE68")+
+  labs(x = "Number of cases with viral load suppression",
+       y = "ART duration")+
+  theme_bw()
+```
+
+\n
+
+## Findings
+
+```{r table1, include=TRUE}
+hiv.tables %>% 
+  dplyr::mutate(vlSuppress = factor(vlSuppress,
+                                    levels = c(0,1),
+                                    labels = c("No","Yes"))) %>% 
+  summary_factorlist(
+  dependent = NULL,
+  explanatory = explanatory,
+  add_col_totals = T,
+  digits = c(2,2,3,2,0)
+) -> t1
+knitr::kable(
+  t1,
+  col.names = c("Characteristics","","Total"),
+  align = c("l","l","r"),
+  caption = "Table 1. Background characteristics of children taking ART"
+)
+```
+
+
+
+```{r table2, include=TRUE}
+hiv.tables %>% 
+  dplyr::mutate(vlSuppress = factor(vlSuppress,
+                                    levels = c(0,1),
+                                    labels = c("No","Yes"))) %>% 
+  summary_factorlist(
+  dependent = dependent,
+  explanatory = explanatory,
+  p = T,
+  digits = c(2,2,3,2,0)
+) -> t2
+knitr::kable(
+  t2,
+  col.names = c("Characteristics","","No","Yes","P value"),
+  align = c("l","l","r","r","r"),
+  caption = "Table 2. Comparing characteristics of patients taking ART with viral load suppression status"
+)
+```
+
+
+### Regression diagnostics and metric 
+```{r testFinalfit}
+hiv.tables %>% 
+  dplyr::mutate(vlSuppress = factor(vlSuppress,
+                                    levels = c(0,1),
+                                    labels = c("No","Yes")),
+                timeART.grp = factor(timeART.grp, ordered = F)) %>%
+    labelled::set_variable_labels(timeART.grp = "Duration of ART") |> 
+  finalfit(
+    dependent = "vlSuppress",
+         explanatory = c("timeART.grp","Sex","Nutrition"),
+         metrics = T
+  ) |> knitr::kable(row.names = F)
+```
+
+  
+### Regression output
+```{r tableFinalfit, include=TRUE}
+hiv.tables %>% 
+  dplyr::mutate(vlSuppress = factor(vlSuppress,
+                                    levels = c(0,1),
+                                    labels = c("No","Yes")),
+                timeART.grp = factor(timeART.grp, ordered = F)) %>%
+    labelled::set_variable_labels(timeART.grp = "Duration of ART") |>
+  finalfit(
+    dependent = "vlSuppress",
+    explanatory = c("timeART.grp","Sex","Nutrition"),
+    explanatory_multi = c("timeART.grp","Nutrition"),
+    add_dependent_label = F) %>% 
+  knitr::kable(row.names = F) 
+```
+
+### Regression plot / Forest plot
+```{r forestPlot, include=TRUE, fig.cap = "Figure 2. Forest plot of the regression"}
+
+hiv.tables %>% 
+  dplyr::mutate(
+    vlSuppress = factor(vlSuppress, levels = c(0, 1), labels = c("No", "Yes")),
+    timeART.grp = factor(timeART.grp, ordered = FALSE)
+  ) %>%
+  labelled::set_variable_labels(timeART.grp = "Duration of ART") %>% 
+    or_plot(
+    dependent = "vlSuppress",
+    explanatory = c("timeART.grp","Nutrition"),
+    dependent_label = "Viral load suppression",
+    suffix = ""
+  )
+
+```
+
+
+Data Source: [Adherence to antiretroviral treatment among children and adolescents in Tanzania](https://pmc.ncbi.nlm.nih.gov/articles/PMC6428300/pdf/pone.0214014.pdf)
